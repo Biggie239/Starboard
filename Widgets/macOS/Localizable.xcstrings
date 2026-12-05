@@ -1,0 +1,252 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "%lld fällig" : {
+      "comment" : "Lock screen widget line: number of open tasks due today.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld due"
+          }
+        }
+      }
+    },
+    "%lld fällig · %lld überfällig" : {
+      "comment" : "Lock screen widget line. First value: tasks due today, second: overdue tasks.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld fällig · %2$lld überfällig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld due · %2$lld overdue"
+          }
+        }
+      }
+    },
+    "%lld heute fällig" : {
+      "comment" : "Widget line: number of open tasks due today.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld due today"
+          }
+        }
+      }
+    },
+    "%lld heute fällig · %lld überfällig" : {
+      "comment" : "Widget header. First value: tasks due today, second: overdue tasks.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld heute fällig · %2$lld überfällig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld due today · %2$lld overdue"
+          }
+        }
+      }
+    },
+    "%lld überfällig" : {
+      "comment" : "Widget line: number of overdue open tasks.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld overdue"
+          }
+        }
+      }
+    },
+    "+%lld weitere" : {
+      "comment" : "Widget footer: number of tasks and events that did not fit.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "+%lld more"
+          }
+        }
+      }
+    },
+    "FÄLLIG HEUTE" : {
+      "comment" : "Widget section label for tasks due today, in capitals like every section label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "DUE TODAY"
+          }
+        }
+      }
+    },
+    "Für heute ist nichts geplant" : {
+      "comment" : "Widget text when the day has no tasks and no events.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nothing planned for today"
+          }
+        }
+      }
+    },
+    "Ganztägig" : {
+      "comment" : "Widget event row: the event lasts the whole day.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "All-day"
+          }
+        }
+      }
+    },
+    "Heute" : {
+      "comment" : "Widget name in the widget gallery and the widget's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Today"
+          }
+        }
+      }
+    },
+    "Nichts fällig" : {
+      "comment" : "Widget text when no task is due or overdue.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nothing due"
+          }
+        }
+      }
+    },
+    "Nächster Termin %@" : {
+      "comment" : "Widget line with the start time of the next event. The value is a time of day.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Next event %@"
+          }
+        }
+      }
+    },
+    "TERMINE HEUTE" : {
+      "comment" : "Widget section label for today's events, in capitals like every section label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "EVENTS TODAY"
+          }
+        }
+      }
+    },
+    "Termin bis %@" : {
+      "comment" : "Widget line while an event is running. The value is its end time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Event until %@"
+          }
+        }
+      }
+    },
+    "Öffne Starboard, um „Heute“ zu aktualisieren." : {
+      "comment" : "Widget hint when its content is older than a day.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open Starboard to update “Today”."
+          }
+        }
+      }
+    },
+    "Öffne Starboard, um „Heute“ zu sehen." : {
+      "comment" : "Widget hint while no workspace may be shown yet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open Starboard to see “Today”."
+          }
+        }
+      }
+    },
+    "ÜBERFÄLLIG" : {
+      "comment" : "Widget section label for overdue tasks, in capitals like every section label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OVERDUE"
+          }
+        }
+      }
+    },
+    "Überfällig · %@" : {
+      "comment" : "Widget task row caption for an overdue task. The value is the project title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Overdue · %@"
+          }
+        }
+      }
+    },
+    "Überfällige und heute fällige Aufgaben und Termine." : {
+      "comment" : "Widget description in the widget gallery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überfällige und heute fällige Aufgaben und Termine."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Overdue tasks, tasks due today, and today’s events."
+          }
+        }
+      }
+    },
+    "„%@“ als erledigt markieren" : {
+      "comment" : "VoiceOver label of the widget's check-off circle. The value is the task title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mark “%@” as done"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.3"
+}

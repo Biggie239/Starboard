@@ -1,0 +1,132 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "${target} in ${applicationName} öffnen" : {
+      "comment" : "Siri phrase that opens a project board. ${target} is the project name, ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${target} in ${applicationName} öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open ${target} in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Aufgabe in ${applicationName} erledigen" : {
+      "comment" : "Siri phrase that completes a task. ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgabe in ${applicationName} erledigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Complete a task in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Aufgabe in ${applicationName} hinzufügen" : {
+      "comment" : "Siri phrase that adds a task. ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgabe in ${applicationName} hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Add a task in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Heute in ${applicationName} öffnen" : {
+      "comment" : "Siri phrase that opens the Today view. ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute in ${applicationName} öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open Today in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Neue Aufgabe in ${applicationName}" : {
+      "comment" : "Siri phrase that adds a task. ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Aufgabe in ${applicationName}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "New task in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Projekt in ${applicationName} öffnen" : {
+      "comment" : "Siri phrase that opens a project board after asking which one. ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekt in ${applicationName} öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open a project in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Was steht heute in ${applicationName} an" : {
+      "comment" : "Siri phrase asking what is on today; opens the Today view. ${applicationName} is Boardify.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was steht heute in ${applicationName} an"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "What’s on today in ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.3"
+}
