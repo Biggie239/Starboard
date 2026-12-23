@@ -186,7 +186,10 @@ private struct TodaySidebarRow: View {
             Label {
                 Text("Heute", comment: "Sidebar row and tab that open Today.")
             } icon: {
+                // Coloured by hand: on the Mac the row's monochrome item tint colours the icon
+                // and would leave the sun ink on ink while Today is selected.
                 Image(systemName: "sun.max")
+                    .foregroundStyle(isSelected ? Color.boardifyPaper : Color.boardifyInk)
             }
             Spacer(minLength: 8)
             if overdueCount > 0 {
