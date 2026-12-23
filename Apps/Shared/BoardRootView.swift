@@ -134,7 +134,11 @@ struct BoardRootView: View {
             }
         }
         .requestsReview(from: reviewPrompt, appearsActive: appearsActive)
-        .reloadsAfterCloudImport(refreshAfterSync)
+        .reloadsAfterCloudImport(
+            isCloudActive: { composition.profileSession.activeKind == .cloud },
+            activeStoreURL: { composition.profileSession.activeStoreURL },
+            refreshAfterSync
+        )
         .reloadsAfterIntegrationChange(in: composition.profileSession.changeFeed, refreshAfterSync)
         .onOpenURL { url in
             Task { await navigator.open(BoardifyLink(url: url).target) }
@@ -150,9 +154,12 @@ struct BoardRootView: View {
         .onChange(of: appearsActive) {
             applyPendingDestination()
             #if os(macOS)
-            // Back from the settings window: the profile may have a new name or picture.
+            // Back from another app or settings: check deletion, profile, and fresh attachments
+            // without a full workspace reload that could disturb an open draft.
             if appearsActive {
                 composition.controller.checkForWorkspaceDeletedElsewhere()
+                model.refreshAttachmentCounts()
+                attachmentsModel.reload()
                 Task { await sidebarProfile.refresh() }
             }
             #endif
@@ -345,12 +352,12 @@ struct BoardRootView: View {
         model.reload()
         syncSurfaceModels()
         syncTodayModel()
+        attachmentsModel.reload()
     }
 
     /// Shows changes that arrived from other devices without leaving the current view.
     private func refreshAfterSync() {
         reloadWorkspace()
-        attachmentsModel.reload()
     }
 
     /// The workspace appears once it is known which one to show, so the local one does
@@ -519,7 +526,9 @@ struct BoardRootView: View {
                 onReload: { reloadWorkspace() },
                 onCreateProject: { model.presentsCreateProject = true },
                 onRenameProject: { projectBeingRenamed = model.editRequest(for: $0) },
-                onDeleteProject: { projectPendingDeletion = model.editRequest(for: $0) }
+                onDeleteProject: { projectPendingDeletion = model.editRequest(for: $0) },
+                onMoveProjects: { model.moveProjects(fromOffsets: $0, toOffset: $1) },
+                onShiftProject: { model.shiftProject(id: $0, direction: $1) }
             )
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 SidebarProfileFooter(model: sidebarProfile) {
@@ -824,7 +833,38 @@ struct BoardCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .option])
             .disabled(model?.canMutate != true || focusedColumnID == nil)
+
+            Divider()
+
+            Menu("Projekt") {
+                Button("Nach oben") {
+                    if let selectedProjectID = selectedProjectIDForReorder {
+                        model?.shiftProject(id: selectedProjectID, direction: .up)
+                    }
+                }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(canShiftSelectedProject(direction: .up) == false)
+
+                Button("Nach unten") {
+                    if let selectedProjectID = selectedProjectIDForReorder {
+                        model?.shiftProject(id: selectedProjectID, direction: .down)
+                    }
+                }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(canShiftSelectedProject(direction: .down) == false)
+            }
+            .disabled(selectedProjectIDForReorder == nil || model?.canMutate != true)
         }
+    }
+
+    private var selectedProjectIDForReorder: UUID? {
+        guard case .project(let id) = model?.rootDestination else { return nil }
+        return id
+    }
+
+    private func canShiftSelectedProject(direction: BoardProjectShiftDirection) -> Bool {
+        guard let selectedProjectID = selectedProjectIDForReorder else { return false }
+        return model?.canShiftProject(id: selectedProjectID, direction: direction) == true
     }
 
     #if os(macOS)

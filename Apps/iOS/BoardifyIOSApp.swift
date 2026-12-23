@@ -57,6 +57,8 @@ struct BoardifyIOSApp: App {
                         .padding()
                 }
             }
+            // Hot reload for coding agents: Debug simulator with the launch tool only, otherwise a no-op.
+            .hotReloadHost()
         }
         .commands {
             BoardCommands()

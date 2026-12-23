@@ -1,3 +1,5 @@
+import Combine
+import CoreData
 import Foundation
 import SwiftData
 import Testing
@@ -334,6 +336,88 @@ struct IdentityGateControllerTests {
     func unrelatedNotificationsAreNoImports() {
         #expect(WorkspaceSyncEvents.isFinishedImport(Notification(name: .init("Beliebig"))) == false)
         #expect(WorkspaceSyncEvents.isFinishedImport(Notification(name: .init("Beliebig"), userInfo: ["event": "import"])) == false)
+    }
+
+    @Test("remote store changes match only the active store URL")
+    func remoteChangeMatchesActiveStoreURLOnly() {
+        let cloudURL = URL(fileURLWithPath: "/tmp/Boardify/Cloud.store")
+        let unstandardizedCloudURL = URL(fileURLWithPath: "/tmp/Boardify/sub/../Cloud.store")
+        let localURL = URL(fileURLWithPath: "/tmp/Boardify/Local.store")
+
+        let matching = Notification(
+            name: .NSPersistentStoreRemoteChange,
+            userInfo: [NSPersistentStoreURLKey: unstandardizedCloudURL]
+        )
+        let otherStore = Notification(
+            name: .NSPersistentStoreRemoteChange,
+            userInfo: [NSPersistentStoreURLKey: localURL]
+        )
+        let withoutURL = Notification(name: .NSPersistentStoreRemoteChange)
+
+        #expect(WorkspaceSyncEvents.isRemoteChange(matching, forStoreURL: cloudURL))
+        #expect(WorkspaceSyncEvents.isRemoteChange(otherStore, forStoreURL: cloudURL) == false)
+        #expect(WorkspaceSyncEvents.isRemoteChange(withoutURL, forStoreURL: cloudURL) == false)
+        #expect(WorkspaceSyncEvents.isRemoteChange(matching, forStoreURL: nil) == false)
+    }
+
+    @Test("remote store changes posted off the main thread deliver on MainActor and drop stale profile switches")
+    @MainActor
+    func incomingReloadPublisherDeliversOnMainActorAndRespectsProfileSwitch() async throws {
+        @MainActor
+        final class SessionBox {
+            var isCloudActive = true
+            var activeStoreURL: URL?
+            var deliveredOnMain: [Bool] = []
+        }
+
+        let center = NotificationCenter()
+        let cloudURL = URL(fileURLWithPath: "/tmp/Boardify/Cloud.store")
+        let otherURL = URL(fileURLWithPath: "/tmp/Boardify/Local.store")
+        let state = SessionBox()
+        state.activeStoreURL = cloudURL
+
+        let cancellable = WorkspaceSyncEvents.incomingReloadPublisher(
+            center: center,
+            debounce: .milliseconds(40),
+            isCloudActive: { state.isCloudActive },
+            activeStoreURL: { state.activeStoreURL }
+        ).sink { _ in
+            state.deliveredOnMain.append(Thread.isMainThread)
+        }
+        defer { cancellable.cancel() }
+
+        // 1. Matching store posted from a background thread delivers on main thread.
+        await Task.detached {
+            center.post(name: .NSPersistentStoreRemoteChange, object: nil, userInfo: [NSPersistentStoreURLKey: cloudURL])
+        }.value
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(state.deliveredOnMain == [true])
+
+        // 2. Foreign store URL posted from background does not deliver.
+        await Task.detached {
+            center.post(name: .NSPersistentStoreRemoteChange, object: nil, userInfo: [NSPersistentStoreURLKey: otherURL])
+        }.value
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(state.deliveredOnMain.count == 1)
+
+        // 3. Local profile active does not deliver.
+        state.isCloudActive = false
+        await Task.detached {
+            center.post(name: .NSPersistentStoreRemoteChange, object: nil, userInfo: [NSPersistentStoreURLKey: cloudURL])
+        }.value
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(state.deliveredOnMain.count == 1)
+
+        // 4. Switching away from cloud during the debounce window drops the delayed reload.
+        state.isCloudActive = true
+        state.activeStoreURL = cloudURL
+        await Task.detached {
+            center.post(name: .NSPersistentStoreRemoteChange, object: nil, userInfo: [NSPersistentStoreURLKey: cloudURL])
+        }.value
+        try await Task.sleep(for: .milliseconds(10))
+        state.isCloudActive = false
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(state.deliveredOnMain.count == 1)
     }
 
     @Test("a failed revocation fallback immediately revokes access and retries cleanup")

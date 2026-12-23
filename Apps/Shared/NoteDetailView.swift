@@ -17,6 +17,7 @@ struct NoteDetailView: View {
     let onDelete: (NoteValue) -> Void
 
     @State private var attachmentUI = AttachmentPresentationState()
+    @State private var attachmentPresentationID = UUID()
     @State private var tagPickerNoteID: TagPickerNote?
 
     private var editedNoteID: UUID? {
@@ -48,8 +49,13 @@ struct NoteDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.boardifyPaper)
         .task(id: notesModel.selectedNote?.id ?? editedNoteID) {
-            attachments.show(owner: (notesModel.selectedNote?.id ?? editedNoteID).map(AttachmentOwner.note))
+            if let noteID = notesModel.selectedNote?.id ?? editedNoteID {
+                attachments.show(owner: .note(noteID), presentationID: attachmentPresentationID)
+            } else {
+                attachments.hide(presentationID: attachmentPresentationID)
+            }
         }
+        .onDisappear { attachments.hide(presentationID: attachmentPresentationID) }
         .attachmentPresentation(model: attachments, isEnabled: notesModel.canMutate, state: $attachmentUI)
         .sheet(item: $tagPickerNoteID) { note in
             NoteTagPickerSheet(noteID: note.id, notesModel: notesModel, board: board)

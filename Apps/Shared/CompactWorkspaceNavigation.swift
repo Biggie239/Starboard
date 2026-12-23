@@ -44,7 +44,9 @@ struct CompactWorkspaceNavigation<Destination: View, Profile: View>: View {
                         onReload: actions.reload,
                         onCreateProject: actions.createProject,
                         onRenameProject: onRenameProject,
-                        onDeleteProject: onDeleteProject
+                        onDeleteProject: onDeleteProject,
+                        onMoveProjects: model.moveProjects(fromOffsets:toOffset:),
+                        onShiftProject: model.shiftProject(id:direction:)
                     )
                     .workspacePullToRefresh(actions.reload) { model.loadState == .ready }
                     .navigationTitle("Projekte")

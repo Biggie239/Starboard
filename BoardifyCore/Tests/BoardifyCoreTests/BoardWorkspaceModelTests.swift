@@ -1293,6 +1293,190 @@ struct BoardWorkspaceModelTests {
         #expect(model.board?.tasks.first?.id == task.id)
         #expect(model.board?.tasks.first?.columnID == destinationID)
     }
+
+    @Test("reloading keeps a window's own valid project and open task draft when another window switches projects")
+    @MainActor
+    func reloadPreservesWindowSelectionAcrossSharedSelectionStore() throws {
+        let harness = try BoardWorkspaceHarness()
+        let alpha = try harness.createProject(title: "Alpha")
+        let beta = try harness.createProject(title: "Beta")
+        let task = try harness.session.repositories.board.createTask(
+            projectID: alpha.project.id,
+            columnID: alpha.columns[0].id,
+            title: "Offene Karte",
+            details: nil,
+            priority: .none,
+            dueOn: nil
+        )
+        let window1 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        let window2 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        window1.reload()
+        window2.reload()
+
+        window1.selectProject(alpha.project.id)
+        window1.showTask(task.id)
+        window1.taskDrafts?.title = "Ungesicherter Entwurf"
+
+        // Another window selects Beta and writes it to the shared selection store.
+        window2.selectProject(beta.project.id)
+
+        // An automatic reload in Window 1 must keep Alpha, the open task, and its draft.
+        window1.reload()
+
+        #expect(window1.selectedProjectID == alpha.project.id)
+        #expect(window1.taskBeingEdited?.id == task.id)
+        #expect(window1.taskDrafts?.title == "Ungesicherter Entwurf")
+    }
+
+    @Test("project move planner computes downward, upward, end-of-list, multi-selection, and no-op moves")
+    func projectMovePlannerCases() {
+        let a = UUID()
+        let b = UUID()
+        let c = UUID()
+        let d = UUID()
+        let ids = [a, b, c, d]
+
+        // Downward (destination is pre-removal index): [A] before C -> [B, A, C, D]
+        #expect(BoardProjectMovePlanner.plannedMove(from: ids, movingOffsets: IndexSet(integer: 0), toOffset: 2) == PlannedBoardProjectMove(projectIDs: [a], beforeProjectID: c))
+        // End of list: [A] to end -> [B, C, D, A]
+        #expect(BoardProjectMovePlanner.plannedMove(from: ids, movingOffsets: IndexSet(integer: 0), toOffset: 4) == PlannedBoardProjectMove(projectIDs: [a], beforeProjectID: nil))
+        // Upward to top: [D] before A -> [D, A, B, C]
+        #expect(BoardProjectMovePlanner.plannedMove(from: ids, movingOffsets: IndexSet(integer: 3), toOffset: 0) == PlannedBoardProjectMove(projectIDs: [d], beforeProjectID: a))
+        // Multi-selection to end: [A, C] to end -> [B, D, A, C]
+        #expect(BoardProjectMovePlanner.plannedMove(from: ids, movingOffsets: IndexSet([0, 2]), toOffset: 4) == PlannedBoardProjectMove(projectIDs: [a, c], beforeProjectID: nil))
+        // No-op (same position or right after itself)
+        #expect(BoardProjectMovePlanner.plannedMove(from: ids, movingOffsets: IndexSet(integer: 1), toOffset: 1) == nil)
+        #expect(BoardProjectMovePlanner.plannedMove(from: ids, movingOffsets: IndexSet(integer: 1), toOffset: 2) == nil)
+
+        // Shift boundaries
+        #expect(BoardProjectMovePlanner.canShift(projectID: a, direction: .up, projects: ids) == false)
+        #expect(BoardProjectMovePlanner.canShift(projectID: d, direction: .down, projects: ids) == false)
+        #expect(BoardProjectMovePlanner.canShift(projectID: b, direction: .up, projects: ids))
+        #expect(BoardProjectMovePlanner.canShift(projectID: c, direction: .down, projects: ids))
+    }
+
+    @Test("reordering projects updates only changed entries, preserves selection and open task draft, and handles concurrent sync")
+    @MainActor
+    func reorderProjectsPreservesSelectionDraftsAndUntouchedEntries() throws {
+        let harness = try BoardWorkspaceHarness()
+        let alpha = try harness.createProject(title: "Alpha")
+        let beta = try harness.createProject(title: "Beta")
+        let gamma = try harness.createProject(title: "Gamma")
+        let delta = try harness.createProject(title: "Delta")
+        let task = try harness.session.repositories.board.createTask(
+            projectID: beta.project.id,
+            columnID: beta.columns[0].id,
+            title: "Offene Aufgabe",
+            details: nil,
+            priority: .none,
+            dueOn: nil
+        )
+
+        let model1 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        let model2 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        model1.reload()
+        model2.reload()
+
+        model1.selectProject(beta.project.id)
+        model1.showTask(task.id)
+        model1.taskDrafts?.title = "Ungesicherter Titel"
+
+        let deltaBefore = try #require(model1.projects.first { $0.id == delta.project.id })
+
+        // Model 1 swaps Alpha and Beta -> [Beta, Alpha, Gamma, Delta]; Delta stays untouched.
+        model1.moveProjects(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+        #expect(model1.projects.map(\.id) == [beta.project.id, alpha.project.id, gamma.project.id, delta.project.id])
+        #expect(model1.selectedProjectID == beta.project.id)
+        #expect(model1.taskBeingEdited?.id == task.id)
+        #expect(model1.taskDrafts?.title == "Ungesicherter Titel")
+        let deltaAfter = try #require(model1.projects.first { $0.id == delta.project.id })
+        #expect(deltaAfter.modifiedAt == deltaBefore.modifiedAt)
+
+        // Model 2 still shows the stale [Alpha, Beta, Gamma, Delta] and moves Gamma past Delta via moveProjects.
+        // The newer [Beta, Alpha] order from Model 1 must NOT be reverted.
+        model2.moveProjects(fromOffsets: IndexSet(integer: 2), toOffset: 4)
+        #expect(model2.projects.map(\.id) == [beta.project.id, alpha.project.id, delta.project.id, gamma.project.id])
+
+        // Stale model3 uses shiftProject(.up) on Gamma while store already has [Beta, Alpha, Delta, Gamma]:
+        // shifting Gamma up moves it before Delta without clobbering [Beta, Alpha].
+        let model3 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        model3.reload()
+        #expect(model3.canShiftProject(id: beta.project.id, direction: .up) == false)
+        #expect(model3.canShiftProject(id: gamma.project.id, direction: .down) == false)
+        model3.shiftProject(id: gamma.project.id, direction: .up)
+        #expect(model3.projects.map(\.id) == [beta.project.id, alpha.project.id, gamma.project.id, delta.project.id])
+
+        // Concurrent addition: newly added project stays in place when moving another project.
+        let epsilon = try harness.createProject(title: "Epsilon")
+        let moved = try harness.session.repositories.board.moveProjects(
+            ids: [UUID(), delta.project.id],
+            beforeProjectID: gamma.project.id
+        )
+        #expect(moved.map(\.id) == [beta.project.id, alpha.project.id, delta.project.id, gamma.project.id, epsilon.project.id])
+    }
+
+    @Test("a save failure while reordering projects leaves stored order and timestamps unchanged")
+    @MainActor
+    func reorderProjectsSaveFailureRollsBack() throws {
+        struct SaveFailure: Error {}
+        let factory = WorkspaceStoreFactory(
+            locations: WorkspaceStoreLocations(rootDirectory: FileManager.default.temporaryDirectory)
+        )
+        let container = try factory.makeInMemoryContainer()
+        let writer = BoardRepository(container: container)
+        let alpha = try writer.createProject(title: "Alpha", details: nil, columnTitles: germanDefaultColumns).project
+        let beta = try writer.createProject(title: "Beta", details: nil, columnTitles: germanDefaultColumns).project
+        let before = try writer.fetchProjects()
+
+        let failingRepo = BoardRepository(
+            container: container,
+            contextSaver: { _ in throw SaveFailure() }
+        )
+        #expect(throws: SaveFailure.self) {
+            _ = try failingRepo.moveProjects(ids: [beta.id], beforeProjectID: alpha.id)
+        }
+
+        let after = try writer.fetchProjects()
+        #expect(after.map(\.id) == before.map(\.id))
+        #expect(after.map(\.modifiedAt) == before.map(\.modifiedAt))
+    }
+
+    @Test("shifting a project from a stale window respects the store's current upper and lower boundaries")
+    @MainActor
+    func staleShiftRespectsCurrentStoreBoundaries() throws {
+        let harness = try BoardWorkspaceHarness()
+        let a = try harness.createProject(title: "A").project.id
+        let b = try harness.createProject(title: "B").project.id
+        let c = try harness.createProject(title: "C").project.id
+
+        // Upper boundary: Model 1 moves A to end -> [B, C, A].
+        // Stale Model 2 still sees [A, B, C] and shifts B up -> B is already at top, order stays [B, C, A].
+        let model1 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        let model2 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        model1.reload()
+        model2.reload()
+
+        model1.moveProjects(fromOffsets: IndexSet(integer: 0), toOffset: 3)
+        #expect(model1.projects.map(\.id) == [b, c, a])
+
+        model2.shiftProject(id: b, direction: .up)
+        #expect(model2.projects.map(\.id) == [b, c, a])
+
+        // Lower boundary: reset to [A, B, C], load two models, Model 3 moves C to top -> [C, A, B].
+        // Stale Model 4 still sees [A, B, C] and shifts B down -> B is already at bottom, order stays [C, A, B].
+        _ = try harness.session.repositories.board.moveProjects(ids: [a], beforeProjectID: b)
+        let model3 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        let model4 = BoardWorkspaceModel(session: harness.session, selectionStore: harness.selection)
+        model3.reload()
+        model4.reload()
+        #expect(model3.projects.map(\.id) == [a, b, c])
+
+        model3.moveProjects(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+        #expect(model3.projects.map(\.id) == [c, a, b])
+
+        model4.shiftProject(id: b, direction: .down)
+        #expect(model4.projects.map(\.id) == [c, a, b])
+    }
 }
 
 @MainActor

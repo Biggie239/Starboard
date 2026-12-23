@@ -408,6 +408,105 @@ struct BoardAttachmentsModelTests {
         #expect(model.loadState == .failed)
         #expect(model.attachments.isEmpty)
     }
+
+    @Test("delayed hide from replaced A -> B -> A task views does not clear the active presentation")
+    func delayedHideAcrossTaskSwitchKeepsActiveAttachments() throws {
+        let fixture = try ModelFixture()
+        let board = try fixture.harness.board.fetchProjects()[0]
+        let columns = try #require(try fixture.harness.board.fetchBoard(projectID: board.id)).columns
+        let secondTaskID = try fixture.harness.board.createTask(
+            projectID: board.id,
+            columnID: columns[0].id,
+            title: "Nachbarkarte",
+            details: nil,
+            priority: .none,
+            dueOn: nil
+        ).id
+        let photo = try fixture.harness.board.addAttachment(
+            to: .task(fixture.taskID),
+            fileName: "Foto.jpg",
+            mediaType: "image/jpeg",
+            data: Data([1, 2, 3])
+        )
+
+        let firstA = UUID()
+        let viewB = UUID()
+        let secondA = UUID()
+
+        fixture.model.show(owner: .task(fixture.taskID), presentationID: firstA)
+        fixture.model.show(owner: .task(secondTaskID), presentationID: viewB)
+        fixture.model.show(owner: .task(fixture.taskID), presentationID: secondA)
+
+        // Late onDisappear from both earlier views (including the first instance of task A).
+        fixture.model.hide(presentationID: firstA)
+        fixture.model.hide(presentationID: viewB)
+
+        #expect(fixture.model.owner == .task(fixture.taskID))
+        #expect(fixture.model.attachments.map(\.id) == [photo.id])
+
+        // Closing the currently active view clears the list.
+        fixture.model.hide(presentationID: secondA)
+        #expect(fixture.model.owner == nil)
+        #expect(fixture.model.attachments.isEmpty)
+    }
+
+    @Test("empty note view hiding does not clear an active task's attachments, and switching task <-> note preserves active owner")
+    func taskAndNotePresentationsDoNotClobberEachOther() throws {
+        let fixture = try ModelFixture()
+        let taskFile = try fixture.harness.board.addAttachment(
+            to: .task(fixture.taskID),
+            fileName: "Aufgabe.pdf",
+            mediaType: "application/pdf",
+            data: Data("%PDF".utf8)
+        )
+        let noteFile = try fixture.harness.board.addAttachment(
+            to: .note(fixture.noteID),
+            fileName: "Notiz.txt",
+            mediaType: "text/plain",
+            data: Data("ok".utf8)
+        )
+
+        let taskPresentation = UUID()
+        let emptyNotePresentation = UUID()
+        let notePresentation = UUID()
+
+        fixture.model.show(owner: .task(fixture.taskID), presentationID: taskPresentation)
+        // An unselected note view calling hide must not clear the open task.
+        fixture.model.hide(presentationID: emptyNotePresentation)
+        #expect(fixture.model.attachments.map(\.id) == [taskFile.id])
+
+        // Switching to a note and getting a delayed hide from the task keeps the note's attachments.
+        fixture.model.show(owner: .note(fixture.noteID), presentationID: notePresentation)
+        fixture.model.hide(presentationID: taskPresentation)
+        #expect(fixture.model.owner == .note(fixture.noteID))
+        #expect(fixture.model.attachments.map(\.id) == [noteFile.id])
+    }
+
+    @Test("reload picks up attachment bytes that arrive after the metadata")
+    func reloadClearsUnavailableOnceBytesArrive() throws {
+        let fixture = try ModelFixture()
+        let pending = try fixture.harness.board.addAttachment(
+            to: .task(fixture.taskID),
+            fileName: "Foto.jpg",
+            mediaType: "image/jpeg",
+            data: Data([1, 2, 3])
+        )
+        let context = ModelContext(fixture.harness.board.container)
+        let id = pending.id
+        let record = try #require(try context.fetch(FetchDescriptor<BoardifyCore.Attachment>(predicate: #Predicate { $0.id == id })).first)
+        record.data = nil
+        try context.save()
+
+        fixture.model.show(owner: .task(fixture.taskID))
+        #expect(fixture.model.unavailableIDs == [pending.id])
+
+        record.data = Data([1, 2, 3])
+        try context.save()
+
+        fixture.model.reload()
+        #expect(fixture.model.unavailableIDs.isEmpty)
+        #expect(fixture.model.attachments.map(\.id) == [pending.id])
+    }
 }
 
 @MainActor

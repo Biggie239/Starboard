@@ -21,6 +21,7 @@ struct TaskDetailView: View {
     @State private var subtaskBeingEdited: SubtaskValue?
     @State private var taskPendingDeletion: WorkspaceTaskValue?
     @State private var attachmentUI = AttachmentPresentationState()
+    @State private var attachmentPresentationID = UUID()
     @FocusState private var focusedField: TaskDetailField?
 
     init(
@@ -242,8 +243,8 @@ struct TaskDetailView: View {
         // the on-screen keyboard over half of the detail, so there the field waits for a tap.
         .onAppear { focusedField = .newSubtask }
         #endif
-        .task(id: task.id) { attachments.show(owner: .task(task.id)) }
-        .onDisappear { attachments.show(owner: nil) }
+        .task(id: task.id) { attachments.show(owner: .task(task.id), presentationID: attachmentPresentationID) }
+        .onDisappear { attachments.hide(presentationID: attachmentPresentationID) }
     }
 
     /// Drops every text that cannot be saved and closes the detail if "Fertig" asked for it;

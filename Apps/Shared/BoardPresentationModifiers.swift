@@ -358,13 +358,18 @@ struct WorkspaceLaunchPlaceholder: View {
 }
 
 extension View {
-    /// Shows changes from other devices as soon as iCloud has brought them in.
-    func reloadsAfterCloudImport(_ reload: @escaping () -> Void) -> some View {
+    /// Shows changes from other devices as soon as iCloud has brought them in or Core Data
+    /// committed a remote change to the active cloud store.
+    func reloadsAfterCloudImport(
+        isCloudActive: @escaping @MainActor () -> Bool,
+        activeStoreURL: @escaping @MainActor () -> URL?,
+        _ reload: @escaping () -> Void
+    ) -> some View {
         onReceive(
-            NotificationCenter.default
-                .publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
-                .filter(WorkspaceSyncEvents.isFinishedImport)
-                .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            WorkspaceSyncEvents.incomingReloadPublisher(
+                isCloudActive: isCloudActive,
+                activeStoreURL: activeStoreURL
+            )
         ) { _ in
             reload()
         }

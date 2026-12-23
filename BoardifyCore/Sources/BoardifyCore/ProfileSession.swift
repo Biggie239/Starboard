@@ -24,6 +24,15 @@ public final class ProfileSession {
     /// The workspace the repositories write to. `nil` only for a session that starts in the
     /// cloud store without a known canonical workspace.
     public private(set) var activeScope: WorkspaceScope?
+    /// The file URL of the currently open persistent store, or `nil` for in-memory stores.
+    public var activeStoreURL: URL? {
+        guard let configuration = repositories.container.configurations.first,
+              configuration.isStoredInMemoryOnly == false
+        else {
+            return nil
+        }
+        return configuration.url
+    }
     /// Saved changes and workspace switches of this session.
     public let changeFeed: WorkspaceChangeFeed
 

@@ -294,6 +294,87 @@ public final class BoardRepository {
         }
     }
 
+    /// Moves `movedIDs` atomically before `beforeProjectID` (or to the end when `nil` or
+    /// missing) relative to the store's current active projects, preserving any concurrent
+    /// reordering of other projects. Only projects whose `sortOrder` changes are updated.
+    @discardableResult
+    public func moveProjects(ids movedIDs: [UUID], beforeProjectID: UUID?) throws -> [ProjectValue] {
+        let timestamp = now()
+        return try mutate { context in
+            let activeProjects = try activeSortedProjects(in: context)
+            guard activeProjects.isEmpty == false else { return [] }
+
+            let byID = Dictionary(uniqueKeysWithValues: activeProjects.map { ($0.id, $0) })
+            var movedSet = Set<UUID>()
+            let moving = movedIDs.compactMap { id -> Project? in
+                guard movedSet.insert(id).inserted else { return nil }
+                return byID[id]
+            }
+            guard moving.isEmpty == false else { return activeProjects.map(ProjectValue.init) }
+
+            let remaining = activeProjects.filter { movedSet.contains($0.id) == false }
+            let insertionIndex = beforeProjectID.flatMap { targetID in
+                remaining.firstIndex(where: { $0.id == targetID })
+            } ?? remaining.count
+
+            var resolved = remaining
+            resolved.insert(contentsOf: moving, at: insertionIndex)
+            return applyProjectOrder(activeProjects: activeProjects, resolved: resolved, timestamp: timestamp)
+        }
+    }
+
+    /// Shifts a single active project one position up or down relative to the store's current
+    /// order. If the project is already at the boundary (or missing), the store stays untouched.
+    @discardableResult
+    public func shiftProject(id: UUID, direction: BoardProjectShiftDirection) throws -> [ProjectValue] {
+        let timestamp = now()
+        return try mutate { context in
+            let activeProjects = try activeSortedProjects(in: context)
+            guard let index = activeProjects.firstIndex(where: { $0.id == id }) else {
+                return activeProjects.map(ProjectValue.init)
+            }
+            let targetIndex: Int
+            switch direction {
+            case .up:
+                guard index > 0 else { return activeProjects.map(ProjectValue.init) }
+                targetIndex = index - 1
+            case .down:
+                guard index + 1 < activeProjects.count else { return activeProjects.map(ProjectValue.init) }
+                targetIndex = index + 1
+            }
+            var resolved = activeProjects
+            let moved = resolved.remove(at: index)
+            resolved.insert(moved, at: targetIndex)
+            return applyProjectOrder(activeProjects: activeProjects, resolved: resolved, timestamp: timestamp)
+        }
+    }
+
+    private func activeSortedProjects(in context: ModelContext) throws -> [Project] {
+        try context.fetch(FetchDescriptor<Project>())
+            .filter { $0.isArchived == false }
+            .stableSorted(order: \.sortOrder, id: \.id)
+    }
+
+    private func applyProjectOrder(
+        activeProjects: [Project],
+        resolved: [Project],
+        timestamp: Date
+    ) -> [ProjectValue] {
+        let sameOrder = zip(activeProjects, resolved).allSatisfy { $0.id == $1.id }
+        let strictlyIncreasing = zip(activeProjects, activeProjects.dropFirst()).allSatisfy { $0.sortOrder < $1.sortOrder }
+        if sameOrder && strictlyIncreasing {
+            return activeProjects.map(ProjectValue.init)
+        }
+        for (index, project) in resolved.enumerated() {
+            let targetOrder = Double(index + 1)
+            if project.sortOrder != targetOrder {
+                project.sortOrder = targetOrder
+                project.modifiedAt = timestamp
+            }
+        }
+        return resolved.map(ProjectValue.init)
+    }
+
     public func bootstrapDefaultColumns(
         projectID: UUID,
         titles: BoardDefaultColumnTitles

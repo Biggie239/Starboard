@@ -1,3 +1,4 @@
+import Combine
 import CoreData
 import Foundation
 
@@ -37,6 +38,80 @@ public enum WorkspaceSyncEvents {
             return false
         }
         return event.type == .import && event.endDate != nil && event.succeeded
+    }
+
+    /// A sync signal ready to cross from a notification posting thread to the main thread.
+    public enum IncomingSignal: Equatable, Sendable {
+        case cloudImport
+        case remoteStoreChange(URL)
+    }
+
+    /// Extracts the changed store URL from a Core Data remote-change notification without
+    /// touching any MainActor state.
+    public static func remoteChangeStoreURL(_ notification: Notification) -> URL? {
+        notification.userInfo?[NSPersistentStoreURLKey] as? URL
+    }
+
+    /// Whether `changedURL` refers to the same file on disk as `activeStoreURL`.
+    public static func matchesStoreURL(_ changedURL: URL, activeStoreURL: URL?) -> Bool {
+        guard let activeStoreURL else { return false }
+        return changedURL.standardizedFileURL == activeStoreURL.standardizedFileURL
+    }
+
+    /// Whether a Core Data persistent-store remote-change notification belongs to `storeURL`.
+    public static func isRemoteChange(_ notification: Notification, forStoreURL storeURL: URL?) -> Bool {
+        guard let changedURL = remoteChangeStoreURL(notification) else { return false }
+        return matchesStoreURL(changedURL, activeStoreURL: storeURL)
+    }
+
+    /// Whether `signal` still applies to the currently active cloud workspace.
+    public static func shouldReload(
+        for signal: IncomingSignal,
+        isCloudActive: Bool,
+        activeStoreURL: URL?
+    ) -> Bool {
+        guard isCloudActive else { return false }
+        switch signal {
+        case .cloudImport:
+            return true
+        case .remoteStoreChange(let changedURL):
+            return matchesStoreURL(changedURL, activeStoreURL: activeStoreURL)
+        }
+    }
+
+    /// Combines finished CloudKit imports and Core Data remote-store changes, hopping onto
+    /// `RunLoop.main` before reading any `@MainActor` session state and re-validating after
+    /// the debounce window so a profile switch during debounce drops the stale reload.
+    public static func incomingReloadPublisher(
+        center: NotificationCenter = .default,
+        debounce: RunLoop.SchedulerTimeType.Stride = .milliseconds(300),
+        isCloudActive: @escaping @MainActor () -> Bool,
+        activeStoreURL: @escaping @MainActor () -> URL?
+    ) -> AnyPublisher<IncomingSignal, Never> {
+        let finishedImports = center
+            .publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
+            .filter(isFinishedImport)
+            .map { _ in IncomingSignal.cloudImport }
+        let remoteChanges = center
+            .publisher(for: .NSPersistentStoreRemoteChange)
+            .compactMap { notification in
+                remoteChangeStoreURL(notification).map(IncomingSignal.remoteStoreChange)
+            }
+        return finishedImports
+            .merge(with: remoteChanges)
+            .receive(on: RunLoop.main)
+            .filter { signal in
+                MainActor.assumeIsolated {
+                    shouldReload(for: signal, isCloudActive: isCloudActive(), activeStoreURL: activeStoreURL())
+                }
+            }
+            .debounce(for: debounce, scheduler: RunLoop.main)
+            .filter { signal in
+                MainActor.assumeIsolated {
+                    shouldReload(for: signal, isCloudActive: isCloudActive(), activeStoreURL: activeStoreURL())
+                }
+            }
+            .eraseToAnyPublisher()
     }
 }
 

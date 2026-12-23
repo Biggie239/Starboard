@@ -18,6 +18,8 @@ struct ProjectSidebar: View {
     let onCreateProject: () -> Void
     let onRenameProject: (ProjectValue) -> Void
     let onDeleteProject: (ProjectValue) -> Void
+    var onMoveProjects: ((IndexSet, Int) -> Void)? = nil
+    var onShiftProject: ((UUID, BoardProjectShiftDirection) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -104,8 +106,17 @@ struct ProjectSidebar: View {
                     NavigationLink(value: BoardRootDestination.project(project.id)) {
                         ProjectSidebarRow(title: project.title, index: index, openTaskCount: openTaskCount(project.id), isSelected: false)
                     }
-                    .projectRowActions(project: project, canMutate: canMutate, onRename: onRenameProject, onDelete: onDeleteProject)
+                    .projectRowActions(
+                        project: project,
+                        canMutate: canMutate,
+                        canMoveUp: canMutate && index > 0 && onShiftProject != nil,
+                        canMoveDown: canMutate && index + 1 < projects.count && onShiftProject != nil,
+                        onRename: onRenameProject,
+                        onDelete: onDeleteProject,
+                        onShift: { onShiftProject?(project.id, $0) }
+                    )
                 }
+                .onMove(perform: canMutate ? onMoveProjects : nil)
                 newProjectRow
             } else {
                 ForEach(Array(projects.enumerated()), id: \.element.id) { index, project in
@@ -117,8 +128,17 @@ struct ProjectSidebar: View {
                     )
                     .tag(BoardRootDestination.project(project.id))
                     .sidebarSelection(selection == .project(project.id))
-                    .projectRowActions(project: project, canMutate: canMutate, onRename: onRenameProject, onDelete: onDeleteProject)
+                    .projectRowActions(
+                        project: project,
+                        canMutate: canMutate,
+                        canMoveUp: canMutate && index > 0 && onShiftProject != nil,
+                        canMoveDown: canMutate && index + 1 < projects.count && onShiftProject != nil,
+                        onRename: onRenameProject,
+                        onDelete: onDeleteProject,
+                        onShift: { onShiftProject?(project.id, $0) }
+                    )
                 }
+                .onMove(perform: canMutate ? onMoveProjects : nil)
                 newProjectRow
             }
         } header: {
@@ -299,8 +319,11 @@ private struct SidebarSelectionModifier: ViewModifier {
 private struct ProjectRowActionsModifier: ViewModifier {
     let project: ProjectValue
     let canMutate: Bool
+    let canMoveUp: Bool
+    let canMoveDown: Bool
     let onRename: (ProjectValue) -> Void
     let onDelete: (ProjectValue) -> Void
+    let onShift: (BoardProjectShiftDirection) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -324,10 +347,32 @@ private struct ProjectRowActionsModifier: ViewModifier {
                     onRename(project)
                 }
                 .disabled(canMutate == false)
+                Divider()
+                Button("Nach oben") {
+                    onShift(.up)
+                }
+                .disabled(canMoveUp == false)
+                Button("Nach unten") {
+                    onShift(.down)
+                }
+                .disabled(canMoveDown == false)
+                Divider()
                 Button("Projekt löschen", role: .destructive) {
                     onDelete(project)
                 }
                 .disabled(canMutate == false)
+            }
+            .accessibilityActions {
+                if canMoveUp {
+                    Button("Nach oben") {
+                        onShift(.up)
+                    }
+                }
+                if canMoveDown {
+                    Button("Nach unten") {
+                        onShift(.down)
+                    }
+                }
             }
     }
 }
@@ -336,10 +381,23 @@ private extension View {
     func projectRowActions(
         project: ProjectValue,
         canMutate: Bool,
+        canMoveUp: Bool,
+        canMoveDown: Bool,
         onRename: @escaping (ProjectValue) -> Void,
-        onDelete: @escaping (ProjectValue) -> Void
+        onDelete: @escaping (ProjectValue) -> Void,
+        onShift: @escaping (BoardProjectShiftDirection) -> Void
     ) -> some View {
-        modifier(ProjectRowActionsModifier(project: project, canMutate: canMutate, onRename: onRename, onDelete: onDelete))
+        modifier(
+            ProjectRowActionsModifier(
+                project: project,
+                canMutate: canMutate,
+                canMoveUp: canMoveUp,
+                canMoveDown: canMoveDown,
+                onRename: onRename,
+                onDelete: onDelete,
+                onShift: onShift
+            )
+        )
     }
 }
 

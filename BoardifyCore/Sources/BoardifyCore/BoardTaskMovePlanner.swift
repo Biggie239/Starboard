@@ -108,3 +108,55 @@ public enum BoardColumnShiftDirection: Equatable, Sendable {
     case left
     case right
 }
+
+public enum BoardProjectShiftDirection: Equatable, Sendable {
+    case up
+    case down
+}
+
+public struct PlannedBoardProjectMove: Equatable, Sendable {
+    public let projectIDs: [UUID]
+    public let beforeProjectID: UUID?
+
+    public init(projectIDs: [UUID], beforeProjectID: UUID?) {
+        self.projectIDs = projectIDs
+        self.beforeProjectID = beforeProjectID
+    }
+}
+
+public enum BoardProjectMovePlanner {
+    /// Computes the stable-ID move intent for SwiftUI's `onMove(perform:)`, where
+    /// `destination` is the index before removing `source`. Returns `nil` when nothing moves.
+    public static func plannedMove(
+        from currentIDs: [UUID],
+        movingOffsets source: IndexSet,
+        toOffset destination: Int
+    ) -> PlannedBoardProjectMove? {
+        let validSource = IndexSet(source.filter { currentIDs.indices.contains($0) })
+        guard validSource.isEmpty == false else { return nil }
+        let clampedDestination = max(0, min(currentIDs.count, destination))
+        let moving = validSource.sorted().map { currentIDs[$0] }
+        let removedBeforeDestination = validSource.filter { $0 < clampedDestination }.count
+        let remaining = currentIDs.enumerated().compactMap { offset, id in
+            validSource.contains(offset) ? nil : id
+        }
+        let insertionIndex = max(0, min(remaining.count, clampedDestination - removedBeforeDestination))
+        var result = remaining
+        result.insert(contentsOf: moving, at: insertionIndex)
+        guard result != currentIDs else { return nil }
+        let beforeProjectID = insertionIndex < remaining.count ? remaining[insertionIndex] : nil
+        return PlannedBoardProjectMove(projectIDs: moving, beforeProjectID: beforeProjectID)
+    }
+
+    public static func canShift(
+        projectID: UUID,
+        direction: BoardProjectShiftDirection,
+        projects currentIDs: [UUID]
+    ) -> Bool {
+        guard let index = currentIDs.firstIndex(of: projectID) else { return false }
+        switch direction {
+        case .up: return index > 0
+        case .down: return index + 1 < currentIDs.count
+        }
+    }
+}

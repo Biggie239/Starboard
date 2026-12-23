@@ -45,6 +45,9 @@ public final class BoardAttachmentsModel {
     private let listing: @MainActor (AttachmentOwner) throws -> AttachmentListing
     /// This model's own preview folder; other windows have their own.
     private var previewFolder: URL?
+    /// Identifies the view instance that last claimed this shared attachment list, so a
+    /// delayed `onDisappear` from an earlier view (even for the same task) cannot clear it.
+    private var activePresentationID: UUID?
 
     public convenience init(
         session: ProfileSession,
@@ -81,6 +84,25 @@ public final class BoardAttachmentsModel {
     }
 
     public func show(owner: AttachmentOwner?) {
+        activePresentationID = owner == nil ? nil : UUID()
+        applyOwner(owner)
+    }
+
+    /// Shows `owner`'s attachments for a specific view presentation. Pair with
+    /// `hide(presentationID:)` so a replaced view's late disappear cannot clear a newer view.
+    public func show(owner: AttachmentOwner, presentationID: UUID) {
+        activePresentationID = presentationID
+        applyOwner(owner)
+    }
+
+    /// Clears the attachment list only if `presentationID` is still the active presentation.
+    public func hide(presentationID: UUID) {
+        guard activePresentationID == presentationID else { return }
+        activePresentationID = nil
+        applyOwner(nil)
+    }
+
+    private func applyOwner(_ owner: AttachmentOwner?) {
         if owner != self.owner {
             attachments = []
             unavailableIDs = []

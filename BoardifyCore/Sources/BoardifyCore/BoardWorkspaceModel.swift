@@ -21,7 +21,7 @@ public final class BoardWorkspaceModel {
     public private(set) var availability: BoardMutationAvailability = .writable
     public private(set) var banner: BoardWorkspaceBanner = .none
     public private(set) var loadState: BoardWorkspaceLoadState = .ready
-    public private(set) var lastMutationError: BoardRepositoryError?
+    public internal(set) var lastMutationError: BoardRepositoryError?
     public private(set) var workspaceEpoch = 0
     private var hasLoadedProjects = false
     public private(set) var needsDefaultColumnsHint = false
@@ -98,7 +98,7 @@ public final class BoardWorkspaceModel {
     }
 
     private static let logger = Logger(subsystem: "com.buildingvibes.boardify", category: "BoardWorkspaceModel")
-    private let session: ProfileSession
+    let session: ProfileSession
     private let selectionStore: any BoardProjectSelectionStoring
     private let openTaskCounter: @MainActor (BoardRepository, [UUID]) throws -> [UUID: Int]
     private let attachmentCounter: @MainActor (BoardRepository, UUID) throws -> [UUID: Int]
@@ -127,6 +127,7 @@ public final class BoardWorkspaceModel {
         if session.activeKind != lastActiveKind {
             lastActiveKind = session.activeKind
             workspaceEpoch += 1
+            selectedProjectID = nil
             searchText = ""
             needsDefaultColumnsHint = false
             rootDestination = .today
@@ -844,7 +845,7 @@ public final class BoardWorkspaceModel {
         refreshBanner()
     }
 
-    private func applySuccessfulMutation(selecting id: UUID?) {
+    func applySuccessfulMutation(selecting id: UUID?) {
         lastMutationError = nil
         selectedProjectID = id
         selectionStore.save(id, kind: session.activeKind)
@@ -891,12 +892,17 @@ public final class BoardWorkspaceModel {
     }
 
     private func restoreOrRepairSelection() {
-        let stored = selectionStore.load(kind: session.activeKind)
-        if let stored, projects.contains(where: { $0.id == stored }) {
-            selectedProjectID = stored
-        } else {
-            selectedProjectID = projects.first?.id
-            selectionStore.save(selectedProjectID, kind: session.activeKind)
+        let hasValidCurrentSelection = selectedProjectID.map { current in
+            projects.contains(where: { $0.id == current })
+        } ?? false
+        if hasValidCurrentSelection == false {
+            if let stored = selectionStore.load(kind: session.activeKind),
+               projects.contains(where: { $0.id == stored }) {
+                selectedProjectID = stored
+            } else {
+                selectedProjectID = projects.first?.id
+                selectionStore.save(selectedProjectID, kind: session.activeKind)
+            }
         }
 
         switch rootDestination {
